@@ -1,0 +1,57 @@
+<!doctype html><html lang="he" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>פרח? כן או לא</title>
+<style>
+body{font-family:system-ui,Arial;margin:0;background:#faf6f1;color:#222;text-align:center}
+main{max-width:420px;margin:0 auto;padding:24px 16px}
+h1{font-size:24px;margin:8px 0 4px}
+p.s{color:#666;font-size:14px;margin:0 0 18px}
+label.btn{display:block;background:#2f6f4f;color:#fff;border-radius:14px;padding:18px;font-size:18px;cursor:pointer}
+input{display:none}
+img{width:100%;border-radius:14px;margin-top:16px;display:none}
+#res{margin-top:16px;border-radius:14px;padding:16px;font-size:17px;display:none}
+.yes{background:#dff3e6}.no{background:#f9dcdc}.maybe{background:#fff0c9}
+#v{font-size:34px;font-weight:700}
+small{color:#777;display:block;margin-top:12px;font-size:12px}
+</style></head><body><main>
+<h1>🌸 פרח? כן או לא</h1>
+<p class="s">מצלמים פרח, ומקבלים תשובה לפי מה שסימנת</p>
+<label class="btn">📷 צלם או בחר תמונה<input id="f" type="file" accept="image/*" capture="environment"></label>
+<img id="p" alt="">
+<div id="res"><div id="v"></div><div id="why"></div></div>
+<small id="st">טוען מודל (פעם ראשונה, כמה שניות)...</small>
+<small>עשוי לטעות: הוא למד מ-20 תמונות בלבד.</small>
+</main>
+<script type="module">
+import {AutoProcessor,CLIPVisionModelWithProjection,RawImage,env} from 'https://cdn.jsdelivr.net/npm/@xenova/transformers@2.17.2';
+env.allowLocalModels=false;
+const D=await (await fetch('data.json')).json();
+const M='Xenova/clip-vit-base-patch32';
+const proc=await AutoProcessor.from_pretrained(M);
+const vm=await CLIPVisionModelWithProjection.from_pretrained(M);
+const st=document.getElementById('st');st.textContent='מוכן. אפשר לצלם.';
+const dot=(a,b)=>{let s=0;for(let i=0;i<a.length;i++)s+=a[i]*b[i];return s};
+const norm=a=>{const n=Math.sqrt(a.reduce((s,x)=>s+x*x,0));return a.map(x=>x/n)};
+const W={YES:1,NO:-1,MAYBE:0};
+document.getElementById('f').onchange=async ev=>{
+ const file=ev.target.files[0];if(!file)return;
+ const url=URL.createObjectURL(file);const img=document.getElementById('p');img.src=url;img.style.display='block';
+ st.textContent='בודק...';
+ const im=await RawImage.read(url);
+ const {image_embeds}=await vm(await proc(im));
+ const e=norm(Array.from(image_embeds.data));
+ const s=D.refs.map(r=>({r,w:dot(e,r.e)})).sort((a,b)=>b.w-a.w);
+ const top=s.slice(0,3);let v=0,z=0;top.forEach(x=>{const k=Math.exp(x.w*10);v+=W[x.r.label]*k;z+=k});v/=z;
+ const lg=D.types.map(t=>dot(e,t.e)*100);const m=Math.max(...lg);const ex=lg.map(x=>Math.exp((x-m)/2));const zz=ex.reduce((a,b)=>a+b);
+ const bi=ex.indexOf(Math.max(...ex));const bt=D.types[bi],bp=ex[bi]/zz;
+ const near=top[0].r;
+ let cls,txt;
+ if(Math.abs(v)<0.25){cls='maybe';txt='לא בטוח'}else if(v>0){cls='yes';txt='כן ✅'}else{cls='no';txt='לא ❌'}
+ const lab={YES:'כן',NO:'לא',MAYBE:'אפשר אבל עדיף שלא'};
+ let why='הכי דומה לתמונה שסימנת "'+lab[near.label]+'": '+near.he+'.';
+ if(bp>0.4)why='נראה כמו: '+bt.he+'. '+why;
+ if(top.filter(x=>x.r.label==near.label).length>=2)why+=' גם עוד תמונה דומה קיבלה "'+lab[near.label]+'".';
+ const res=document.getElementById('res');res.className=cls;res.style.display='block';
+ document.getElementById('v').textContent=txt;document.getElementById('why').textContent=why;
+ st.textContent='';
+};
+</script></body></html>
